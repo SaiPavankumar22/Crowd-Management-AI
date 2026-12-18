@@ -9,6 +9,7 @@ import time
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from . import config, metrics
 from .state import model, registry
@@ -26,6 +27,27 @@ def _authorised(body: bytes, signature: str) -> bool:
         return False
     return hmac.compare_digest(_signature(body, config.DISTRICT_SECRET), signature or "")
 
+class _NodeCamera(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str | int | None = None
+    name: str | None = None
+    count: int | None = None
+    level: str | None = None
+    status: str | None = None
+
+class _NodeAlert(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str | int | None = None
+    level: str | None = None
+    ts: float | None = None
+
+class _NodePayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    node: str
+    cameras: list[_NodeCamera] = []
+    alerts: list[_NodeAlert] = []
+    device: str | None = None
+
 @router.post("/api/district/ingest")
 async def ingest(request: Request):
     """Accept one node snapshot. Signed with the district's shared secret."""
@@ -35,14 +57,14 @@ async def ingest(request: Request):
     if not _authorised(body, request.headers.get("x-godavari-signature", "")):
         raise HTTPException(401, "invalid district signature")
     try:
-        payload = json.loads(body)
-    except ValueError:
-        raise HTTPException(400, "body must be JSON")
-    node = str(payload.get("node") or "").strip()[:60]
+        payload = _NodePayload.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(400, "invalid district payload")
+    node = payload.node.strip()[:60]
     if not node:
         raise HTTPException(400, "node id is required")
     with _lock:
-        _nodes[node] = {**payload, "node": node, "received_ts": time.time()}
+        _nodes[node] = {**payload.model_dump(), "node": node, "received_ts": time.time()}
     metrics.inc("godavari_district_ingest_total")
     return {"ok": True, "node": node, "nodes": len(_nodes)}
 

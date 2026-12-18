@@ -176,7 +176,7 @@ function bindUI() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Could not update camera profile");
       cam.profile = data.profile;
-      toastOk("Camera profile saved", `${esc(cam.name)} now uses ${esc(data.profile)}.`);
+      toastOk("Camera profile saved", `${cam.name} now uses ${data.profile}.`);
     } catch (err) {
       alert(err.message);
       select.value = cam.profile || "global";
@@ -720,7 +720,7 @@ async function saveCountLine(points) {
     const res = await fetch(`/api/cameras/${cam.id}/count-lines`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines }) });
     if (!res.ok) throw new Error(await res.text());
     cam.count_lines = lines;
-    toastOk("Gate line saved", `${esc(name)} now counts entries and exits.`);
+    toastOk("Gate line saved", `${name} now counts entries and exits.`);
   } catch (err) { alert(`Could not save gate line: ${err.message}`); }
   cancelDraw();
 }
@@ -2011,7 +2011,7 @@ async function finishZone() {
   const pts = state.draw.pts.slice();
   cancelDraw();
   await saveZones(zones);
-  toastOk("Area saved", `${esc(name)} · capacity ${capacity} · ${pts.length} corners.`);
+  toastOk("Area saved", `${name} · capacity ${capacity} · ${pts.length} corners.`);
 }
 
 /* ------------------------------------------------------------ cameras --- */
@@ -2425,14 +2425,13 @@ function renderAlerts() {
 }
 
 function toast(a) {
-  notify("bad", "Capacity alert",
-    `<b>${esc(a.zone || "")}</b> — ${esc(a.message || "")}`);
+  notify("bad", "Capacity alert", a.message || "", a.zone || "");
 }
 
 function toastOk(title, body) { notify("ok", title, body); }
 function toastErr(title, body) { notify("err", title, body); }
 
-function notify(kind, title, body) {
+function notify(kind, title, body, lead) {
   const host = $("toasts");
   if (!host) return;
   const el = document.createElement("div");
@@ -2442,7 +2441,7 @@ function notify(kind, title, body) {
     <div class="t-ico">${ico}</div>
     <div>
       <div class="t-title">${esc(title)}</div>
-      <div class="t-body">${body}</div>
+      <div class="t-body">${lead ? `<b>${esc(lead)}</b> — ` : ""}${esc(body)}</div>
     </div>`;
   el.onclick = () => el.remove();
   host.appendChild(el);

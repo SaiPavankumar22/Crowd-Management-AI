@@ -67,18 +67,25 @@ async def outbox_status():
 async def audit_log(limit: int = 100):
     return store.recent_audit(limit)
 
+def _csv_cell(value) -> str:
+    """Quote one CSV cell and stop leading formula characters in Excel."""
+    text = "" if value is None else str(value)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        text = "'" + text
+    return '"' + text.replace('"', '""') + '"'
+
 @router.get("/api/alerts/export")
 async def export_alerts(limit: int = 500):
     rows = store_recent_alerts(limit)
     lines = ["id,ts,cam_name,zone,level,message"]
     for r in rows:
         lines.append(",".join([
-            r["id"],
+            _csv_cell(r["id"]),
             str(r["ts"]),
-            '"' + (r["cam_name"] or "").replace('"', '""') + '"',
-            '"' + str(r["zone"]).replace('"', '""') + '"',
-            r["level"],
-            '"' + str(r["message"]).replace('"', '""') + '"',
+            _csv_cell(r["cam_name"]),
+            _csv_cell(r["zone"]),
+            _csv_cell(r["level"]),
+            _csv_cell(r["message"]),
         ]))
     return Response("\n".join(lines), media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=alerts.csv"})
