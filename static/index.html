@@ -8,9 +8,33 @@
 <link rel="icon" href="data:,"/>
 <link rel="stylesheet" href="/static/style.css"/>
 </head>
-<body>
+<body data-auth="pending">
 <div class="ambient"></div>
-<div class="grain"></div>
+
+<section class="gate" id="login-gate" aria-labelledby="gate-title" hidden>
+  <form class="gate-card" id="login-form" novalidate>
+    <div class="gate-brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <path d="M16 3l11 6.4v13.2L16 29 5 22.6V9.4L16 3z" stroke="url(#g2)" stroke-width="1.4"/>
+          <path d="M16 9.5l5.6 3.2v6.6L16 22.5l-5.6-3.2v-6.6L16 9.5z" stroke="url(#g2)" stroke-width="1.1" opacity=".65"/>
+          <circle cx="16" cy="16" r="2.1" fill="#f5a524"/>
+          <defs><linearGradient id="g2" x1="5" y1="3" x2="27" y2="29">
+            <stop stop-color="#f5a524"/><stop offset="1" stop-color="#46c2b3"/>
+          </linearGradient></defs>
+        </svg>
+      </div>
+      <span class="gate-name">Godavari <em>Crowd monitor</em></span>
+    </div>
+    <h1 id="gate-title">Sign in to the control room</h1>
+    <p class="gate-sub">Enter the operator or viewer token from the server start log. The browser keeps it in a private session cookie.</p>
+    <label class="fld" for="login-token">Access token
+      <input id="login-token" name="token" type="password" autocomplete="current-password" spellcheck="false" placeholder="Paste your token" required/>
+    </label>
+    <p class="gate-error" id="login-error" role="alert" aria-live="polite"></p>
+    <button class="btn primary gate-submit" id="login-submit" type="submit">Sign in</button>
+  </form>
+</section>
 
 <div class="app" id="app">
 
@@ -22,9 +46,9 @@
           <svg viewBox="0 0 32 32" fill="none">
             <path d="M16 3l11 6.4v13.2L16 29 5 22.6V9.4L16 3z" stroke="url(#g1)" stroke-width="1.4"/>
             <path d="M16 9.5l5.6 3.2v6.6L16 22.5l-5.6-3.2v-6.6L16 9.5z" stroke="url(#g1)" stroke-width="1.1" opacity=".65"/>
-            <circle cx="16" cy="16" r="2.1" fill="#22d3ee"/>
+            <circle cx="16" cy="16" r="2.1" fill="#f5a524"/>
             <defs><linearGradient id="g1" x1="5" y1="3" x2="27" y2="29">
-              <stop stop-color="#22d3ee"/><stop offset="1" stop-color="#818cf8"/>
+              <stop stop-color="#f5a524"/><stop offset="1" stop-color="#46c2b3"/>
             </linearGradient></defs>
           </svg>
         </div>
@@ -54,7 +78,7 @@
       <section id="panel-cameras" class="side-panel on">
         <div class="panel-title">
           <h2>Camera sources</h2>
-          <button id="btn-add" class="btn ghost sm" title="Add a camera">+ Add</button>
+          <button id="btn-add" class="btn ghost sm" title="Add a camera">Add camera</button>
         </div>
         <div id="cam-list" class="cam-list"></div>
 
@@ -166,20 +190,10 @@
           <i class="dot" id="st-dot"></i>
           <div class="cam-id-text">
             <h2 id="cam-title">No camera selected</h2>
-            <span class="sub" id="cam-sub">Add a source to begin monitoring</span>
+            <span class="sub" id="cam-sub">Add a camera to begin monitoring</span>
           </div>
         </div>
-        <div class="stage-tools">
-          <button id="btn-areas" class="btn ghost sm" title="Set up areas and gate lines">Areas &amp; gates</button>
-          <div class="seg" id="view-seg">
-            <button data-view="live" class="on">Live</button>
-            <button data-view="wall">Wall</button>
-          </div>
-          <button id="btn-fullscreen" class="btn ghost sm" title="Fullscreen wall">Fullscreen</button>
-        </div>
-      </div>
-
-      <div class="view-row">
+        <div class="stage-controls">
         <div class="cam-views" id="cam-views" role="tablist" aria-label="Camera view">
           <button class="camview" data-camview="all" role="tab" aria-selected="false"
                   title="All views at once (0)"><span class="cv-ico">⧉</span>All views</button>
@@ -194,10 +208,19 @@
           <button class="camview" data-camview="flow" role="tab" aria-selected="false"
                   title="Movement direction per area (5)"><span class="cv-ico">↗</span>Flow</button>
         </div>
-        <label class="heat-op hidden" id="heat-op-wrap">Heatmap opacity
-          <input id="heat-opacity" type="range" min="10" max="90" value="58"/>
-          <output id="heat-opacity-value">58%</output>
-        </label>
+        <div class="stage-tools">
+          <label class="heat-op hidden" id="heat-op-wrap">Opacity
+            <input id="heat-opacity" type="range" min="10" max="90" value="58" aria-label="Heatmap opacity"/>
+            <output id="heat-opacity-value">58%</output>
+          </label>
+          <button id="btn-areas" class="btn ghost sm" title="Set up areas and gate lines">Areas &amp; gates</button>
+          <div class="seg" id="view-seg">
+            <button data-view="live" class="on">Live</button>
+            <button data-view="wall">Wall</button>
+          </div>
+          <button id="btn-fullscreen" class="btn ghost sm" title="Fullscreen wall">Fullscreen</button>
+        </div>
+        </div>
       </div>
 
       <div id="draw-banner" class="draw-banner hidden">
@@ -237,9 +260,10 @@
         </div>
 
         <div class="stage-empty" id="stage-empty">
-          <div class="se-icon">◉</div>
-          <h3>Waiting for a source</h3>
-          <p>Add a camera in the sidebar — upload crowd footage, use a bundled sample, or point at an RTSP stream.</p>
+          <div class="se-icon" aria-hidden="true">◉</div>
+          <h3>No camera running yet</h3>
+          <p>Add a camera to start counting people. Upload footage, try a sample clip, or connect an RTSP stream.</p>
+          <button class="btn primary sm se-btn" id="btn-empty-add" type="button">Add a camera</button>
         </div>
         <div class="flush" id="flush"></div>
       </div>

@@ -114,12 +114,9 @@ function tickClock() {
 
 /* ------------------------------------------------------------- wiring --- */
 function bindUI() {
-  $("btn-add").onclick = () => {
-    const d = $("add-dialog");
-    d.classList.toggle("hidden");
-    if (!d.classList.contains("hidden")) $("cam-name").focus();
-  };
+  $("btn-add").onclick = toggleAddDialog;
   $("btn-add-close").onclick = () => $("add-dialog").classList.add("hidden");
+  $("btn-empty-add").onclick = openAddDialog;
 
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.onclick = () => {
@@ -519,19 +516,56 @@ async function loginWithToken(token) {
 
 /* The token is accepted only from the URL fragment (#token=...), which the
    browser never sends to the server, and is swapped once for an HttpOnly
-   session cookie. Without a valid cookie the dashboard asks for the token. */
+   session cookie. Without a valid cookie the dashboard shows a sign-in page. */
 async function ensureSession() {
   const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
   if (fromHash) {
     await loginWithToken(fromHash.trim());
     history.replaceState(null, "", location.pathname + location.search);
   }
-  if (await sessionRole()) return true;
-  const entered = window.prompt("Enter the operator or viewer token:");
-  if (!entered) return false;
-  if (await loginWithToken(entered.trim())) return true;
-  window.alert("That token was not accepted.");
-  return false;
+  if (await sessionRole()) {
+    document.body.dataset.auth = "in";
+    return true;
+  }
+  return showGate();
+}
+
+function showGate() {
+  const gate = $("login-gate");
+  const form = $("login-form");
+  const input = $("login-token");
+  const error = $("login-error");
+  const button = $("login-submit");
+  document.body.dataset.auth = "out";
+  gate.hidden = false;
+  error.textContent = "";
+  input.value = "";
+  setTimeout(() => input.focus(), 30);
+  return new Promise((resolve) => {
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const token = input.value.trim();
+      if (!token) {
+        error.textContent = "Enter a token to continue.";
+        input.focus();
+        return;
+      }
+      button.disabled = true;
+      button.textContent = "Checking token…";
+      error.textContent = "";
+      const ok = await loginWithToken(token);
+      button.disabled = false;
+      button.textContent = "Sign in";
+      if (ok) {
+        document.body.dataset.auth = "in";
+        gate.hidden = true;
+        resolve(true);
+      } else {
+        error.textContent = "That token was not accepted. Check the start log and try again.";
+        input.select();
+      }
+    };
+  });
 }
 
 function connectWS() {
@@ -964,7 +998,18 @@ function renderEngine() {
 function renderCams() {
   const ul = $("cam-list");
   if (!state.cameras.length) {
-    ul.innerHTML = `<div class="empty-zone">No sources yet — add one to start detecting people.</div>`;
+    ul.innerHTML = `<div class="cam-empty">
+      <div class="ce-ico" aria-hidden="true">▣</div>
+      <b>No cameras yet</b>
+      <p>Upload footage, try a sample clip, or connect an RTSP stream.</p>
+      <button class="btn primary sm" id="btn-cam-empty-add" type="button">Add a camera</button>
+      <ol class="ce-steps">
+        <li>Add a camera source</li>
+        <li>Draw an area on the video</li>
+        <li>Set its capacity to start alerts</li>
+      </ol>
+    </div>`;
+    $("btn-cam-empty-add").onclick = openAddDialog;
     return;
   }
   ul.innerHTML = state.cameras.map((cam) => {
@@ -992,7 +1037,7 @@ function renderCams() {
     const cam = state.cameras.find((c) => c.id === item.dataset.id);
     const spark = item.querySelector("canvas.spark");
     const hist = state.hist.cams[cam.id] || [];
-    drawSpark(spark, hist, cam.metrics ? LEVEL_COLOR[cam.metrics.level] || "#22d3ee" : "#22d3ee");
+    drawSpark(spark, hist, cam.metrics ? LEVEL_COLOR[cam.metrics.level] || "#f5a524" : "#f5a524");
   });
 }
 
@@ -1030,7 +1075,7 @@ function renderStage() {
     ? `${String(cam.source_type || "").toUpperCase()} · ${cam.status} · ${
       (m.health && m.health.status) || "health unknown"
     }${cam.detail ? " · " + cam.detail : ""}`
-    : "Add a source to begin monitoring";
+    : "Add a camera to begin monitoring";
   $("st-dot").className = "dot " + (cam ? cam.status : "");
 
   const feed = $("feed");
@@ -1400,15 +1445,15 @@ function drawFlow(ctx, cam, m, W, H) {
     ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(8, 20, 28, ${0.55 * alpha})`;
     ctx.fill();
-    ctx.strokeStyle = `rgba(103, 232, 249, ${0.7 * alpha})`;
+    ctx.strokeStyle = `rgba(255, 196, 100, ${0.7 * alpha})`;
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(103, 232, 249, ${alpha})`;
-    ctx.fillStyle = `rgba(103, 232, 249, ${alpha})`;
+    ctx.strokeStyle = `rgba(255, 196, 100, ${alpha})`;
+    ctx.fillStyle = `rgba(255, 196, 100, ${alpha})`;
     ctx.lineWidth = met.moving ? 2.8 : 1.8;
     ctx.lineCap = "round";
-    ctx.shadowColor = `rgba(34, 211, 238, ${alpha * 0.9})`;
+    ctx.shadowColor = `rgba(245, 165, 36, ${alpha * 0.9})`;
     ctx.shadowBlur = met.moving ? 14 : 7;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
@@ -1435,7 +1480,7 @@ function drawFlow(ctx, cam, m, W, H) {
       ctx.beginPath();
       ctx.roundRect(tx - tw / 2 - 4, ty - 8, tw + 8, 15, 7);
       ctx.fill();
-      ctx.fillStyle = "rgba(165, 243, 252, 0.95)";
+      ctx.fillStyle = "rgba(255, 224, 168, 0.95)";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(txt, tx, ty);
@@ -1456,9 +1501,9 @@ function drawCountLines(ctx, metrics, W, H) {
     const direction = line.entry_side === "negative" ? -1 : 1;
     const tx = midX + nx * direction * 20, ty = midY + ny * direction * 20;
     ctx.save();
-    ctx.strokeStyle = "rgba(56, 189, 248, .95)";
-    ctx.fillStyle = "rgba(56, 189, 248, .95)";
-    ctx.shadowColor = "rgba(56, 189, 248, .7)";
+    ctx.strokeStyle = "rgba(245, 165, 36, .95)";
+    ctx.fillStyle = "rgba(245, 165, 36, .95)";
+    ctx.shadowColor = "rgba(245, 165, 36, .7)";
     ctx.shadowBlur = 10;
     ctx.lineWidth = 3;
     ctx.setLineDash([10, 5]);
@@ -1471,7 +1516,7 @@ function drawCountLines(ctx, metrics, W, H) {
     ctx.lineTo(tx - head * Math.cos(ang + .55), ty - head * Math.sin(ang + .55));
     ctx.closePath(); ctx.fill();
     chip(ctx, `${line.name || "Count line"}  ↑${line.entry || 0}  ↓${line.exit || 0}`,
-      midX + 8, midY + 8, "#38bdf8", "entry / exit");
+      midX + 8, midY + 8, "#f5a524", "entry / exit");
     ctx.restore();
   }
 }
@@ -1479,14 +1524,14 @@ function drawCountLines(ctx, metrics, W, H) {
 function drawCountLineDraft(ctx, pts, W, H) {
   if (!pts.length) return;
   ctx.save();
-  ctx.strokeStyle = "#38bdf8"; ctx.fillStyle = "#38bdf8";
+  ctx.strokeStyle = "#f5a524"; ctx.fillStyle = "#f5a524";
   ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
   ctx.beginPath(); ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
   if (pts[1]) ctx.lineTo(pts[1][0] * W, pts[1][1] * H);
   ctx.stroke(); ctx.setLineDash([]);
   pts.forEach((p) => { ctx.beginPath(); ctx.arc(p[0] * W, p[1] * H, 5, 0, Math.PI * 2); ctx.fill(); });
   const p = pts[pts.length - 1];
-  chip(ctx, `${pts.length}/2 points`, p[0] * W + 8, p[1] * H + 8, "#38bdf8", "count line");
+  chip(ctx, `${pts.length}/2 points`, p[0] * W + 8, p[1] * H + 8, "#f5a524", "count line");
   ctx.restore();
 }
 
@@ -2149,15 +2194,26 @@ async function deleteCamera() {
 /* ------------------------------------------------------------- chips --- */
 function buildKpis() {
   const defs = [
-    { key: "people", label: "People, all sources", unit: "" },
     { key: "tracks", label: "Tracked identities", unit: "" },
     { key: "fps", label: "Inference rate", unit: "fps" },
     { key: "risk", label: "Areas at risk", unit: "" },
   ];
   const host = $("kpis");
-  host.innerHTML = defs.map((d) => `
+  host.innerHTML = `
+    <section class="crowd-card" id="crowd-card" aria-label="People count and capacity">
+      <div class="cc-top">
+        <span class="cc-label">People in frame</span>
+        <span class="lvl" id="cc-level">IDLE</span>
+      </div>
+      <div class="cc-value"><b id="cc-count">—</b><span id="cc-unit">people</span></div>
+      <div class="cc-sub" id="cc-sub">No camera selected</div>
+      <div class="cc-bar">
+        <div class="cc-track"><div class="cc-fill" id="cc-fill"></div><i class="cc-mark"></i></div>
+        <div class="cc-cap" id="cc-cap">Add areas to track capacity</div>
+      </div>
+    </section>` +
+    defs.map((d) => `
     <div class="kpi">
-      <div class="k-accent"></div>
       <div class="k-label">${d.label}</div>
       <div class="k-value"><span data-k="${d.key}">0</span><small>${d.unit}</small></div>
       <canvas data-kc="${d.key}"></canvas>
@@ -2168,29 +2224,73 @@ function buildKpis() {
       canvas: host.querySelector(`[data-kc="${d.key}"]`),
     };
   });
+  state.crowd = {
+    count: $("cc-count"), level: $("cc-level"), sub: $("cc-sub"),
+    fill: $("cc-fill"), cap: $("cc-cap"), card: $("crowd-card"),
+  };
 }
 
 function renderKpis() {
   const h = state.hist;
-  const people = h.total.length ? h.total[h.total.length - 1].v : 0;
   const tracks = h.tracks[h.tracks.length - 1] || 0;
   const fps = h.fps[h.fps.length - 1] || 0;
   const risk = h.risk[h.risk.length - 1] || 0;
-
-  setKpi("people", people, "#22d3ee");
-  setKpi("tracks", Math.round(tracks), "#818cf8");
+  renderCrowdCard();
+  setKpi("tracks", Math.round(tracks), "#46c2b3");
   setKpi("fps", fps.toFixed(1), "#34d399");
   setKpi("risk", risk, risk > 0 ? "#f87171" : "#34d399");
+}
+
+function renderCrowdCard() {
+  const ui = state.crowd;
+  if (!ui) return;
+  const cam = selectedCam();
+  const m = (cam && cam.metrics) || {};
+  const hl = headlineCount(m);
+  const lvl = cam ? (m.level || String(cam.status || "IDLE").toUpperCase()) : "IDLE";
+  ui.count.textContent = cam ? hl.prefix + hl.value : "—";
+  ui.level.className = "lvl " + lvl;
+  ui.level.textContent = cam ? lvl : "IDLE";
+  ui.sub.textContent = cam ? cam.name : "No camera selected";
+
+  const zones = (cam && cam.zones) || [];
+  const mets = m.zones || [];
+  const capacity = zones.reduce((sum, z) => sum + (Number(z.capacity) || 0), 0);
+  const counted = zones.reduce((sum, z) => {
+    const met = mets.find((x) => x.id === z.id);
+    return sum + (met && met.count != null ? Number(met.count) : 0);
+  }, 0);
+  if (!cam || !zones.length || capacity <= 0) {
+    ui.card.dataset.state = "none";
+    ui.fill.style.width = "0%";
+    ui.cap.textContent = !cam ? "Select a camera to see its capacity"
+      : "No areas yet · add areas to track capacity";
+    return;
+  }
+  const pct = (counted / capacity) * 100;
+  const tone = pct >= 100 ? "over" : pct >= 75 ? "warn" : "ok";
+  ui.card.dataset.state = tone;
+  ui.fill.style.width = `${clamp(pct, 0, 100).toFixed(1)}%`;
+  ui.cap.textContent = `${counted} of ${capacity} capacity · ${pct.toFixed(0)}% · ${zones.length} area${zones.length === 1 ? "" : "s"}`;
+}
+
+function openAddDialog() {
+  switchPanel("cameras");
+  $("add-dialog").classList.remove("hidden");
+  $("cam-name").focus();
+}
+
+function toggleAddDialog() {
+  const d = $("add-dialog");
+  if (d.classList.contains("hidden")) openAddDialog();
+  else d.classList.add("hidden");
 }
 
 function setKpi(key, value, color) {
   const k = state.kpi[key];
   if (!k) return;
   k.value.textContent = value;
-  const arr = key === "people"
-    ? state.hist.total.map((p) => p.v)
-    : state.hist[key] || [];
-  drawSpark(k.canvas, arr, color, { fill: true, height: 30 });
+  drawSpark(k.canvas, state.hist[key] || [], color, { fill: true, height: 30 });
 }
 
 function drawSpark(cv, arr, color, opts = {}) {
@@ -2303,10 +2403,10 @@ function drawTrend() {
   // area + line
   ctx.beginPath();
   pts.forEach((p, i) => (i ? ctx.lineTo(x(p.t), y(p.v)) : ctx.moveTo(x(p.t), y(p.v))));
-  ctx.strokeStyle = "#22d3ee";
+  ctx.strokeStyle = "#f5a524";
   ctx.lineWidth = 1.8;
   ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(34, 211, 238, 0.35)";
+  ctx.shadowColor = "rgba(245, 165, 36, 0.35)";
   ctx.shadowBlur = 10;
   ctx.stroke();
   ctx.shadowBlur = 0;
@@ -2315,9 +2415,9 @@ function drawTrend() {
   ctx.lineTo(x(t0), pad.t + innerH);
   ctx.closePath();
   const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + innerH);
-  g.addColorStop(0, "rgba(34, 211, 238, 0.26)");
-  g.addColorStop(0.7, "rgba(129, 140, 248, 0.08)");
-  g.addColorStop(1, "rgba(129, 140, 248, 0)");
+  g.addColorStop(0, "rgba(245, 165, 36, 0.24)");
+  g.addColorStop(0.7, "rgba(70, 194, 179, 0.08)");
+  g.addColorStop(1, "rgba(70, 194, 179, 0)");
   ctx.fillStyle = g;
   ctx.fill();
 
@@ -2325,8 +2425,8 @@ function drawTrend() {
   const last = pts[pts.length - 1];
   ctx.beginPath();
   ctx.arc(x(last.t), y(last.v), 3, 0, Math.PI * 2);
-  ctx.fillStyle = "#a5f3fc";
-  ctx.shadowColor = "#22d3ee";
+  ctx.fillStyle = "#ffe0a8";
+  ctx.shadowColor = "#f5a524";
   ctx.shadowBlur = 8;
   ctx.fill();
   ctx.shadowBlur = 0;
