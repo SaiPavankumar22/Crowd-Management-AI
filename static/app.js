@@ -2425,13 +2425,15 @@ function renderAlerts() {
 }
 
 function toast(a) {
-  notify("bad", "Capacity alert", a.message || "", a.zone || "");
+  const zone = a.zone || "";
+  notify("bad", "Capacity alert",
+    zone ? `${zone} — ${a.message || ""}` : (a.message || ""));
 }
 
 function toastOk(title, body) { notify("ok", title, body); }
 function toastErr(title, body) { notify("err", title, body); }
 
-function notify(kind, title, body, lead) {
+function notify(kind, title, body) {
   const host = $("toasts");
   if (!host) return;
   const el = document.createElement("div");
@@ -2441,7 +2443,7 @@ function notify(kind, title, body, lead) {
     <div class="t-ico">${ico}</div>
     <div>
       <div class="t-title">${esc(title)}</div>
-      <div class="t-body">${lead ? `<b>${esc(lead)}</b> — ` : ""}${esc(body)}</div>
+      <div class="t-body">${esc(body)}</div>
     </div>`;
   el.onclick = () => el.remove();
   host.appendChild(el);

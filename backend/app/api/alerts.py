@@ -80,11 +80,11 @@ async def export_alerts(limit: int = 500):
     lines = ["id,ts,cam_name,zone,level,message"]
     for r in rows:
         lines.append(",".join([
-            _csv_cell(r["id"]),
+            r["id"],
             str(r["ts"]),
             _csv_cell(r["cam_name"]),
             _csv_cell(r["zone"]),
-            _csv_cell(r["level"]),
+            r["level"],
             _csv_cell(r["message"]),
         ]))
     return Response("\n".join(lines), media_type="text/csv",

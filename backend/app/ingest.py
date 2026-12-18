@@ -90,7 +90,7 @@ def validate_source(url: str) -> str:
 def sample_path(name: str) -> str:
     # Reject traversal and symlink escapes: the real file must stay inside SAMPLES_DIR.
     root = os.path.realpath(config.SAMPLES_DIR)
-    candidate = os.path.realpath(os.path.join(config.SAMPLES_DIR, name.replace("\\", "/")))
+    candidate = os.path.realpath(os.path.join(root, name.replace("\\", "/")))
     if (not _valid_video_name(candidate) or not os.path.isfile(candidate)
             or os.path.commonpath([root, candidate]) != root):
         raise ValueError(f"sample not found: {name}")

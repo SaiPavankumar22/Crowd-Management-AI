@@ -29,23 +29,14 @@ def _authorised(body: bytes, signature: str) -> bool:
 
 class _NodeCamera(BaseModel):
     model_config = ConfigDict(extra="allow")
-    id: str | int | None = None
-    name: str | None = None
     count: int | None = None
     level: str | None = None
-    status: str | None = None
-
-class _NodeAlert(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    id: str | int | None = None
-    level: str | None = None
-    ts: float | None = None
 
 class _NodePayload(BaseModel):
     model_config = ConfigDict(extra="allow")
     node: str
     cameras: list[_NodeCamera] = []
-    alerts: list[_NodeAlert] = []
+    alerts: list[dict] = []
     device: str | None = None
 
 @router.post("/api/district/ingest")
@@ -79,8 +70,8 @@ async def overview():
     totals = {"cameras": 0, "people": 0, "overcrowded": 0, "alerts": 0}
     for node in nodes:
         cameras = node.get("cameras") or []
-        people = sum(int(c.get("count") or 0) for c in cameras)
-        over = sum(1 for c in cameras if str(c.get("level")) == "OVERCROWDED")
+        people = sum(c.get("count") or 0 for c in cameras)
+        over = sum(1 for c in cameras if c.get("level") == "OVERCROWDED")
         alerts = len(node.get("alerts") or [])
         totals["cameras"] += len(cameras)
         totals["people"] += people
