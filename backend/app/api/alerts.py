@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from .. import config, store
+from .. import auth, config, store
 from ..state import registry
 
 router = APIRouter(tags=["alerts"])
@@ -30,13 +30,7 @@ def store_recent_alerts(limit: int):
 @router.post("/api/alerts/{alert_id}/ack")
 async def ack_alert(alert_id: str, request: Request):
     """Operator acknowledgement. Stops escalation, keeps the audit record."""
-    by = "operator"
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            by = str(body.get("by") or by)[:60]
-    except Exception:
-        pass
+    by = auth.actor_for(request)
     row = registry.outbox.ack(alert_id, by)
     store.add_audit("alert.ack", by, alert_id, row or {"outbox": "absent"})
     if row is None:
@@ -46,13 +40,7 @@ async def ack_alert(alert_id: str, request: Request):
 @router.post("/api/alerts/{alert_id}/close")
 async def close_alert(alert_id: str, request: Request):
     """Close an alert and retain who closed it for the audit trail."""
-    by = "operator"
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            by = str(body.get("by") or by)[:60]
-    except Exception:
-        pass
+    by = auth.actor_for(request)
     existing = store.get_alert(alert_id)
     if existing is None:
         raise HTTPException(404, "alert not found")
@@ -66,9 +54,9 @@ async def close_alert(alert_id: str, request: Request):
     return {"ok": True, "id": alert_id, "status": "closed", "closed_by": by}
 
 @router.post("/api/alerts/{alert_id}/escalate")
-async def escalate_alert(alert_id: str):
+async def escalate_alert(alert_id: str, request: Request):
     ok = registry.outbox.escalate(alert_id)
-    store.add_audit("alert.escalate", "operator", alert_id, {})
+    store.add_audit("alert.escalate", auth.actor_for(request), alert_id, {})
     return {"ok": ok, "id": alert_id}
 
 @router.get("/api/outbox")

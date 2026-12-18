@@ -1,10 +1,12 @@
 """FastAPI composition root."""
 import asyncio
+import logging
 import os
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config
 from .api import router as api_router
@@ -88,9 +90,20 @@ class StaticRevalidateMiddleware:
         await self.application(scope, receive, send_with_header)
 
 app.add_middleware(StaticRevalidateMiddleware)
+# Outermost: reject a Host header that is not this service (DNS rebinding).
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
+
+log = logging.getLogger("godavari")
 
 @app.on_event("startup")
 async def startup():
+    if config.AUTH_GENERATED:
+        log.warning("No CROWD_AUTH_OPERATOR_TOKEN set; generated a one-time operator token: %s",
+                    config.AUTH_OPERATOR_TOKEN)
+        log.warning("Open the dashboard with  http://127.0.0.1:%s/#token=%s",
+                    os.environ.get("PORT", "8000"), config.AUTH_OPERATOR_TOKEN)
+    elif config.AUTH_DISABLED:
+        log.warning("CROWD_AUTH_DISABLED=1: the API is open to anyone who can reach it")
     mongo_mirror.start()
     for camera in list(registry.cameras.values()):
         mirror_camera(camera)
@@ -105,6 +118,8 @@ async def _bootstrap():
 
 @app.get("/")
 async def index():
-    return FileResponse(os.path.join(config.STATIC_DIR, "index.html"))
+    response = FileResponse(os.path.join(config.STATIC_DIR, "index.html"))
+    # The page holds no secrets itself; every API call still needs the cookie or token.
+    return response
 
 app.include_router(api_router)

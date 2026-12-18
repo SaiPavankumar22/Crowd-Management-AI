@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import socket
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,10 +56,19 @@ if __name__ == "__main__":
     json_logs = os.environ.get("CROWD_LOG_JSON", "0").lower() in ("1", "true", "yes", "on")
     if json_logs:
         configure_logging()
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8000"))
+    if port == 0:
+        # Port 0 asks the OS for a free port. Ask first, so the startup message
+        # and uvicorn logs show the real port instead of 0.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind((host, 0))
+            port = probe.getsockname()[1]
+        os.environ["PORT"] = str(port)
     uvicorn.run(
         "app.main:app",
-        host=os.environ.get("HOST", "127.0.0.1"),
-        port=int(os.environ.get("PORT", "8000")),
+        host=host,
+        port=port,
         # uvicorn reads a str as a config *file*; pass the built-in dict instead,
         # and skip its logging config entirely when our JSON formatter is active.
         log_config=None if json_logs else uvicorn.config.LOGGING_CONFIG,

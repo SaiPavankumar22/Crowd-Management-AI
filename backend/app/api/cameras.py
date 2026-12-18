@@ -6,7 +6,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 
-from .. import config, ingest
+from .. import auth, config, ingest
 from ..calibration import validate_calibration
 from ..privacy import source_display_name
 from ..pipeline import new_camera_id
@@ -45,6 +45,10 @@ async def add_camera(request: Request):
         low = src.lower()
         if low.startswith("rtsp://") or low.startswith("rtsps://") or \
            low.startswith("http://") or low.startswith("https://"):
+            try:
+                src = await asyncio.to_thread(ingest.validate_source, src)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc))
             cfg = make_cfg(cam_name(source_display_name(src)), "rtsp", src, True)
         elif src.isdigit():
             cfg = make_cfg(cam_name(f"Webcam {src}"), "webcam", src, False)
@@ -195,7 +199,7 @@ async def add_validation_sample(cam_id: str, request: Request):
             raise ValueError("counts must be finite")
         summary = registry.add_validation_sample(
             cam_id, source, manual_count, model_count,
-            str(body.get("by") or "operator"), str(body.get("note") or ""))
+            auth.actor_for(request), str(body.get("note") or ""))
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(400, f"invalid validation sample: {exc}")
     return {"ok": True, **summary}
@@ -209,7 +213,7 @@ async def put_estimation_policy(cam_id: str, request: Request):
         if not isinstance(body, dict):
             raise ValueError("body must be an object")
         source = str(body.get("selected_source") or "none").strip().lower()
-        by = str(body.get("by") or "operator")
+        by = auth.actor_for(request)
         if source == "none":
             summary = registry.revoke_estimation_source(cam_id, by,
                                                          str(body.get("reason") or ""))
@@ -233,7 +237,7 @@ async def put_calibration(cam_id: str, request: Request):
     # back to the geometry that produced it (
     previous = cam.get("calibration") or {}
     calibration["version"] = int(previous.get("version", 0)) + 1
-    calibration["validated_by"] = str((data or {}).get("validated_by") or "operator")[:60]
+    calibration["validated_by"] = auth.actor_for(request)[:60]
     calibration["validated_at"] = time.time()
     cam["calibration"] = calibration
     # A new homography changes zone area and people/m².  Any prior promotion

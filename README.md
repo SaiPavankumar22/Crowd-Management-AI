@@ -124,7 +124,7 @@ runs detector-only immediately — no database, no broker, no cloud account:
 | Detector, ByteTrack tracking, zones, gate lines, heatmap, alerts, dashboard, API | **PET + DM-Count:** installed but off — set `CROWD_POINT_BACKEND=dense` / `CROWD_DENSITY_BACKEND=dense` |
 | PyTorch: `install.sh` tries CUDA wheels and falls back to CPU; Docker builds CPU by default (`TORCH_INDEX_URL` for GPU) | **Model:** `yolo26n.pt` unless `CROWD_MODEL` says otherwise |
 | Weight preflight at startup and in the Docker build | **Areas, gate lines, calibration:** empty per camera until you draw them |
-| SQLite alert history in `data/crowd.db`, cameras in `data/cameras.json` | **Auth:** off; set `CROWD_AUTH_OPERATOR_TOKEN` / `CROWD_AUTH_VIEWER_TOKEN` to require tokens |
+| SQLite alert history in `data/crowd.db`, cameras in `data/cameras.json` | **Auth:** on; set `CROWD_AUTH_OPERATOR_TOKEN` / `CROWD_AUTH_VIEWER_TOKEN`, or use the random token printed at first start (`CROWD_AUTH_DISABLED=1` turns it off) |
 | Loopback bind `127.0.0.1:8000` | **Sample clips:** not committed; fetch or upload your own |
 
 `backend/tools/preflight.py` is the guard behind that: it refuses to start when
@@ -185,8 +185,10 @@ safely.
 Removing a source stops its worker and removes its saved camera entry. An uploaded video
 is deleted from `uploads/` when no other source uses it; bundled sample clips are kept.
 
-> The dashboard has **no authentication**. Publish it on loopback and put a proxy with a
-> password in front before anyone else can reach it.
+> API requests need the operator or viewer token. When no token is configured, a random
+> operator token is printed once in the startup log; open the dashboard with
+> `http://127.0.0.1:8000/#token=<token>` and it is swapped for an HttpOnly cookie.
+> Keep the port on loopback and add TLS in front for remote access.
 
 ---
 
@@ -314,9 +316,11 @@ their package is installed. Switching details: [docs/DETECTORS.md](docs/DETECTOR
 
 ## API authentication
 
-Off by default, because the documented deployment binds to loopback behind a
-password proxy. Set `CROWD_AUTH_OPERATOR_TOKEN` and/or `CROWD_AUTH_VIEWER_TOKEN`
-to require a credential on every API route:
+On by default. Set `CROWD_AUTH_OPERATOR_TOKEN` and/or `CROWD_AUTH_VIEWER_TOKEN`.
+When neither is set, the server generates a random operator token at startup and
+prints it once in the log. Open the dashboard with
+`http://127.0.0.1:8000/#token=<token>`; the page exchanges it for an HttpOnly,
+SameSite=Strict cookie and removes it from the address bar. For scripts:
 
 ```bash
 curl -H "X-API-Key: $CROWD_AUTH_VIEWER_TOKEN" localhost:8000/api/cameras
@@ -325,10 +329,17 @@ curl -X PUT -H "X-API-Key: $CROWD_AUTH_OPERATOR_TOKEN" \
 ```
 
 Reads accept either token; every mutating request needs the operator token.
-`/api/health`, the dashboard shell and `/static/` stay public so health checks
-and the page keep working; a missing or wrong token is `401`, a viewer attempting
-a write is `403`. Tokens are compared in constant time and never logged, and
-`?token=` is accepted for streams that cannot send headers.
+`/api/health`, `/api/session`, the dashboard shell and `/static/` stay public so
+health checks and the page keep working; a missing or wrong token is `401`, a
+viewer attempting a write is `403`. Tokens are compared in constant time and are
+never accepted in the query string, so they do not reach access logs. The
+request `Host` must be in `CROWD_ALLOWED_HOSTS` (default `127.0.0.1,localhost`),
+and a write whose `Origin` is another site is refused (`403`). The audit log
+records the role name from `CROWD_AUTH_OPERATOR_NAME` / `CROWD_AUTH_VIEWER_NAME`,
+not a name sent by the client. `CROWD_AUTH_DISABLED=1` turns auth off for a
+loopback-only machine you trust. Network camera URLs that resolve to loopback,
+link-local or metadata addresses are refused; set `CROWD_ALLOW_PRIVATE_SOURCES=1`
+to allow private LAN camera addresses.
 
 ## The dashboard
 The console has three columns: a **collapsible sidebar** (sources, engine, insights), one

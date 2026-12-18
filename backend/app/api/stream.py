@@ -11,10 +11,16 @@ router = APIRouter()
 
 @router.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
-    # A websocket never reaches HTTP middleware, so the token has to be checked
-    # on the handshake itself; otherwise enabling auth would leave the full
-    # snapshot stream open to anyone who can reach the port.
-    if auth.configured() and auth.role_for(ws.query_params.get("token", "")) is None:
+    # A websocket never reaches HTTP middleware, so Origin and the session cookie
+    # are checked on the handshake itself. The token is not read from the query.
+    if not auth.origin_allowed(ws.headers.get("origin"), ws.headers.get("host")):
+        await ws.close(code=1008)
+        return
+    token = ws.cookies.get(auth.SESSION_COOKIE, "")
+    header = ws.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        token = header[7:].strip() or token
+    if auth.configured() and auth.role_for(token) is None:
         await ws.close(code=1008)
         return
     await ws.accept()

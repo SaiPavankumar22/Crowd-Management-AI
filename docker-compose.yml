@@ -12,8 +12,9 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
 
-    # Published to the loopback interface only: the dashboard has no
-    # authentication. Put Caddy/nginx in front for remote access
+    # Published to the loopback interface only. API tokens are required by
+    # default; when none is set, a random operator token is printed in the
+    # container log at startup. Put Caddy/nginx in front for remote access
     # (see docs/DEPLOYMENT.md), or change to "8000:8000" on a trusted LAN.
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"
@@ -49,6 +50,12 @@ services:
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-godavari}
       CROWD_MAX_UPLOAD_BYTES: ${CROWD_MAX_UPLOAD_BYTES:-1073741824}
       CROWD_LOG_JSON: ${CROWD_LOG_JSON:-1}
+      CROWD_AUTH_OPERATOR_TOKEN: ${CROWD_AUTH_OPERATOR_TOKEN:-}
+      CROWD_AUTH_VIEWER_TOKEN: ${CROWD_AUTH_VIEWER_TOKEN:-}
+      CROWD_AUTH_OPERATOR_NAME: ${CROWD_AUTH_OPERATOR_NAME:-operator}
+      CROWD_AUTH_DISABLED: ${CROWD_AUTH_DISABLED:-0}
+      CROWD_ALLOWED_HOSTS: ${CROWD_ALLOWED_HOSTS:-127.0.0.1,localhost}
+      CROWD_ALLOW_PRIVATE_SOURCES: ${CROWD_ALLOW_PRIVATE_SOURCES:-0}
       TZ: ${TZ:-Asia/Kolkata}
 
     volumes:

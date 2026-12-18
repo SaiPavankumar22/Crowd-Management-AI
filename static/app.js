@@ -83,10 +83,11 @@ let heatOff = null;
 let heatLut = null;
 
 /* --------------------------------------------------------------- boot --- */
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
   buildKpis();
   restoreLayout();
   bindUI();
+  if (!(await ensureSession())) return;
   connectWS();
   refreshSystem();
   refreshAlerts();
@@ -499,13 +500,44 @@ function beep(severity) {
 }
 
 /* ------------------------------------------------------------ network --- */
+async function sessionRole() {
+  try {
+    const r = await fetch("/api/session");
+    return r.ok ? (await r.json()).role : null;
+  } catch { return null; }
+}
+
+async function loginWithToken(token) {
+  try {
+    const r = await fetch("/api/session", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+/* The token is accepted only from the URL fragment (#token=...), which the
+   browser never sends to the server, and is swapped once for an HttpOnly
+   session cookie. Without a valid cookie the dashboard asks for the token. */
+async function ensureSession() {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (fromHash) {
+    await loginWithToken(fromHash.trim());
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  if (await sessionRole()) return true;
+  const entered = window.prompt("Enter the operator or viewer token:");
+  if (!entered) return false;
+  if (await loginWithToken(entered.trim())) return true;
+  window.alert("That token was not accepted.");
+  return false;
+}
+
 function connectWS() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  // The websocket bypasses HTTP middleware, so when the deployment has auth
-  // enabled the dashboard token has to travel in the query string.
-  const token = new URLSearchParams(location.search).get("token");
-  const query = token ? `?token=${encodeURIComponent(token)}` : "";
-  ws = new WebSocket(`${proto}://${location.host}/ws${query}`);
+  // The session cookie is sent on the same-origin WebSocket handshake.
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onmessage = (msg) => {
     let data;
     try { data = JSON.parse(msg.data); } catch { return; }
@@ -519,8 +551,12 @@ function connectWS() {
     recordHistory();
     renderAll();
   };
-  ws.onclose = () => {
+  ws.onclose = async (event) => {
     $("live-pill").classList.add("off");
+    if (event && event.code === 1008) {
+      if (await ensureSession()) connectWS();
+      return;
+    }
     setTimeout(connectWS, 1800);
   };
   ws.onerror = () => { try { ws.close(); } catch { /* noop */ } };

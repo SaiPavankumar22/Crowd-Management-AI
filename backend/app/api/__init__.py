@@ -4,10 +4,11 @@
 """
 from fastapi import APIRouter
 
-from . import alerts, cameras, engine, insights, stream
+from . import alerts, cameras, engine, insights, session, stream
 from ..district import router as district_router
 
 router = APIRouter()
+router.include_router(session.router)
 router.include_router(cameras.router)
 router.include_router(alerts.router)
 router.include_router(engine.router)

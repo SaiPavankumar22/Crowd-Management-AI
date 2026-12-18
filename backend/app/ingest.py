@@ -1,7 +1,10 @@
 """Video source helpers: uploaded files, bundled samples, RTSP, webcam."""
+import ipaddress
 import os
+import socket
 import threading
 import uuid
+from urllib.parse import urlsplit
 
 from fastapi import UploadFile
 
@@ -56,6 +59,33 @@ def list_samples() -> list[str]:
                 if sub.is_file() and _valid_video_name(sub.name):
                     found.append(f"{entry.name}/{sub.name}")
     return sorted(found)
+
+def validate_source(url: str) -> str:
+    """Refuse network camera URLs that point at internal or metadata addresses.
+
+    The server opens the URL with OpenCV, so without this check any camera
+    source could probe loopback, link-local (cloud metadata) or LAN hosts.
+    """
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in ("rtsp", "rtsps", "http", "https") or not parsed.hostname:
+        raise ValueError("source must be rtsp://... or http(s)://...")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or None,
+                                   proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"source host could not be resolved: {parsed.hostname}") from exc
+    if not infos:
+        raise ValueError(f"source host could not be resolved: {parsed.hostname}")
+    for info in infos:
+        ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        if (ip.is_loopback or ip.is_link_local or ip.is_multicast
+                or ip.is_unspecified or ip.is_reserved):
+            raise ValueError(f"source address not allowed: {parsed.hostname}")
+        if ip.is_private and not config.ALLOW_PRIVATE_SOURCES:
+            raise ValueError(
+                "private network camera addresses need "
+                "CROWD_ALLOW_PRIVATE_SOURCES=1")
+    return url
 
 def sample_path(name: str) -> str:
     # Reject traversal: the resolved file must stay inside SAMPLES_DIR.

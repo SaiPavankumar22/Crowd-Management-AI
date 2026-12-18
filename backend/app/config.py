@@ -1,5 +1,6 @@
 """Central configuration. Every value can be overridden with an env var."""
 import os
+import secrets
 
 # backend/app/config.py → backend/ → repository root
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -156,10 +157,28 @@ VALIDATION_MAX_MAPE = float(os.environ.get("CROWD_VALIDATION_MAX_MAPE", "0.20"))
 VALIDATION_TTL_DAYS = int(os.environ.get("CROWD_VALIDATION_TTL_DAYS", "30"))
 
 # --- Alerts / calibration -------------------------------------------------
-# Optional API authentication. Both empty means the API is open, which is the
-# intended mode for a loopback-only deployment behind a password proxy.
+# API authentication is on by default. When neither token is set, a random
+# operator token is generated and printed once at startup. Set
+# CROWD_AUTH_DISABLED=1 only for a loopback-only machine you fully trust.
+AUTH_DISABLED = env_bool("CROWD_AUTH_DISABLED", False)
 AUTH_OPERATOR_TOKEN = os.environ.get("CROWD_AUTH_OPERATOR_TOKEN", "").strip()
 AUTH_VIEWER_TOKEN = os.environ.get("CROWD_AUTH_VIEWER_TOKEN", "").strip()
+# Names recorded in the audit log for each role. The client cannot set them.
+AUTH_OPERATOR_NAME = os.environ.get("CROWD_AUTH_OPERATOR_NAME", "operator").strip() or "operator"
+AUTH_VIEWER_NAME = os.environ.get("CROWD_AUTH_VIEWER_NAME", "viewer").strip() or "viewer"
+AUTH_GENERATED = False
+if not AUTH_DISABLED and not AUTH_OPERATOR_TOKEN and not AUTH_VIEWER_TOKEN:
+    AUTH_OPERATOR_TOKEN = secrets.token_urlsafe(24)
+    AUTH_GENERATED = True
+
+# Host names accepted in the Host header (comma separated). Behind a reverse
+# proxy add the public name, e.g. CROWD_ALLOWED_HOSTS=crowd.example.org,127.0.0.1.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
+    "CROWD_ALLOWED_HOSTS", "127.0.0.1,localhost,::1").split(",") if h.strip()]
+
+# Network camera URLs: loopback, link-local and metadata addresses are always
+# refused. Private LAN ranges (typical CCTV) need CROWD_ALLOW_PRIVATE_SOURCES=1.
+ALLOW_PRIVATE_SOURCES = env_bool("CROWD_ALLOW_PRIVATE_SOURCES", False)
 
 WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
 WEBHOOK_SECRET = os.environ.get("ALERT_WEBHOOK_SECRET", "").strip()

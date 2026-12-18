@@ -96,7 +96,7 @@ EXPOSE 8000
 # /api/system answers as soon as the app is up; model load (30-90 s cold) does
 # not block it, so start-period covers warm-up without flapping.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/system' % os.environ.get('PORT','8000'), timeout=4)"
+  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT','8000'), timeout=4)"
 
 # Single process on purpose: camera workers, WebSocket clients and the in-memory
 # registry are per-process state, so multiple uvicorn workers would split the

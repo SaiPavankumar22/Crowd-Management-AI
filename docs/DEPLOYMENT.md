@@ -273,8 +273,11 @@ more than ~20 cameras, read the architecture document before buying more GPUs.
 
 ## 6. Put a proxy and a password in front
 
-**The dashboard has no authentication.** Anyone who can reach it can add
-cameras, read feeds and delete zones. Never publish it directly.
+The API requires a token (operator or viewer) by default. Set
+`CROWD_AUTH_OPERATOR_TOKEN` and `CROWD_AUTH_VIEWER_TOKEN` in `.env`, or use the
+random operator token printed once in the container log at first start. The
+request `Host` must be listed in `CROWD_ALLOWED_HOSTS`; add the public domain
+when a proxy forwards it. Never publish port 8000 directly.
 
 Minimum viable: Caddy on the same VM, automatic TLS, HTTP basic auth.
 
@@ -310,6 +313,8 @@ Hardening checklist:
 
 - [ ] `8000` reachable only from the proxy host.
 - [ ] TLS (cookies/credentials in RTSP URLs otherwise travel in clear text).
+- [ ] `CROWD_AUTH_OPERATOR_TOKEN` set to a long random value (not only the
+generated startup token), and `CROWD_ALLOWED_HOSTS` includes the public name.
 - [ ] Password (or an SSO proxy) in front of the dashboard.
 - [ ] Container runs as uid 10001, non-root.
 - [ ] Only the `.data` volume is writable.

@@ -371,10 +371,13 @@ badge and the API keep showing the floor/consensus instead.
 
 ## Auth, metrics, archival
 
-- **Tokens** — set `CROWD_AUTH_OPERATOR_TOKEN` (read + write) and/or
-  `CROWD_AUTH_VIEWER_TOKEN` (read only). Send `X-API-Key`; streams also accept
-  `?token=`. Missing token → 401, viewer write → 403. `/api/health`, the page and
-  `/static/` stay public.
+- **Tokens** — auth is on by default. Set `CROWD_AUTH_OPERATOR_TOKEN` (read +
+  write) and/or `CROWD_AUTH_VIEWER_TOKEN` (read only); with neither set, a random
+  operator token is printed once at startup. Open the dashboard with
+  `#token=<token>` to get an HttpOnly session cookie. Send `X-API-Key` for
+  scripts; the query string is never accepted. Missing token → 401, viewer
+  write → 403, foreign `Origin` on a write → 403, unknown `Host` → 400.
+  `/api/health`, `/api/session`, the page and `/static/` stay public.
 - **Metrics** — `GET /metrics` is Prometheus text: per-camera counts, estimates,
   scheduler and estimator counters. Useful alerts: `godavari_density_estimate`,
   `godavari_head_point_estimate`, plus `detail_*` and queue series.
