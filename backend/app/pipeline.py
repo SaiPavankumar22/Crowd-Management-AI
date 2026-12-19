@@ -447,6 +447,23 @@ class CameraWorker(threading.Thread):
                 density_count = self._density_result.zone_counts.get(zone.id)
                 if density_count is not None:
                     zone_count = float(density_count)
+            elif (self._route.get("estimation_mode") == "dense_consensus"
+                  and self._point_result is not None
+                  and self._density_result is not None):
+                # Advisory consensus: split the area with the same two agreeing
+                # dense estimators, so a zone in a dense scene shows a real
+                # people count instead of the sparse body-track count.
+                p_count = self._point_result.zone_counts.get(zone.id)
+                if p_count is not None:
+                    raw = max(1, self._point_result.raw_count)
+                    p_count = float(p_count) * self._point_result.total_count / raw
+                d_count = self._density_result.zone_counts.get(zone.id)
+                if p_count is not None and d_count is not None:
+                    zone_count = (p_count + float(d_count)) / 2.0
+                elif p_count is not None:
+                    zone_count = p_count
+                elif d_count is not None:
+                    zone_count = float(d_count)
             zone.apply_count(zone_count, area, area_m2)
             metrics.set_gauge("godavari_zone_occupancy_ratio",
                               zone.occupancy_pct / 100.0,

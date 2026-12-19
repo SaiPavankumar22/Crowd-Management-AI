@@ -1142,15 +1142,16 @@ function isLowerBound(m) {
 function renderTrust(m, cam) {
   const el = $("hud-trust");
   if (!el) return;
-  if (!cam || !m.estimation_mode) { el.hidden = true; el.innerHTML = ""; return; }
+  // The consensus line is hidden on purpose: showing the two model numbers next
+  // to an "agreement" percentage made viewers read the estimate as a real count.
+  if (!cam || !m.estimation_mode || m.estimation_mode === "dense_consensus") {
+    el.hidden = true; el.innerHTML = ""; return;
+  }
   const s = TRUST_STATE[m.estimation_mode] || { ico: "◌", label: String(m.estimation_mode).toUpperCase(), tone: "warn" };
   const density = m.density_count == null ? "—" : Math.round(m.density_count);
   const points = m.head_point_count == null ? "—" : Math.round(m.head_point_count);
   let detail;
-  if (m.estimation_mode === "dense_consensus") {
-    const spread = m.estimator_spread_pct == null ? "?" : Math.round(m.estimator_spread_pct);
-    detail = `PET ${points} · DM-Count ${density} · agreement ${spread}% · estimate, not a count`;
-  } else if (isLowerBound(m)) {
+  if (isLowerBound(m)) {
     const primary = m.primary_count == null ? "?" : m.primary_count;
     // Dense cameras are exactly where PET and DM-Count matter, so their
     // independent estimates stay visible next to the detector floor.
@@ -2078,6 +2079,7 @@ function setView(view) {
   const foot = document.querySelector(".stage-foot");
   if (foot) foot.classList.toggle("hidden", view === "wall");
   renderStage();
+  renderCrowdCard();
   if (view === "wall") { renderWall(); refreshWallImages(); }
 }
 
@@ -2227,6 +2229,7 @@ function buildKpis() {
   state.crowd = {
     count: $("cc-count"), level: $("cc-level"), sub: $("cc-sub"),
     fill: $("cc-fill"), cap: $("cc-cap"), card: $("crowd-card"),
+    label: host.querySelector(".cc-label"),
   };
 }
 
@@ -2244,6 +2247,29 @@ function renderKpis() {
 function renderCrowdCard() {
   const ui = state.crowd;
   if (!ui) return;
+  // The wall shows every camera at once, so the card must show the sum of all
+  // cameras, not the camera that happens to be selected in the sidebar.
+  if (state.view === "wall") {
+    const cams = state.cameras;
+    const total = cams.reduce((sum, c) => sum + headlineCount(c.metrics).value, 0);
+    const running = cams.filter((c) => c.status === "running").length;
+    const worst = cams.reduce((acc, c) => {
+      const lvl = (c.metrics && c.metrics.level) || "";
+      return (LEVEL_ORDER[lvl] ?? -1) > (LEVEL_ORDER[acc] ?? -1) ? lvl : acc;
+    }, "");
+    if (ui.label) ui.label.textContent = "People in all cameras";
+    ui.count.textContent = String(total);
+    ui.level.className = "lvl " + (worst || "IDLE");
+    ui.level.textContent = worst || "IDLE";
+    ui.sub.textContent = cams.length
+      ? `${running} of ${cams.length} camera${cams.length === 1 ? "" : "s"} running · total across the wall`
+      : "No cameras yet";
+    ui.card.dataset.state = "none";
+    ui.fill.style.width = "0%";
+    ui.cap.textContent = "Sum of all cameras on the wall";
+    return;
+  }
+  if (ui.label) ui.label.textContent = "People in frame";
   const cam = selectedCam();
   const m = (cam && cam.metrics) || {};
   const hl = headlineCount(m);
